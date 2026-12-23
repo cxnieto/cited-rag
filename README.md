@@ -102,6 +102,7 @@ Full tables: [`evals/results.md`](evals/results.md).
 ## Limitations
 
 - **Sentences that say the opposite get through** (3 of 4). "Passwords are stored in plain text" is very close in meaning to the sentence that says they are hashed. This needs a model trained to detect contradictions.
+- **Results change a little between processors.** The embedding model is quantized. With the same versions, three of four CI machines gave the numbers above and one gave Hit@1 0.61 and Hit@5 0.83, and its similarity threshold refused fewer off-topic questions.
 - The numbers come from 74 questions about 16 short files. Spanish questions about English documents are clearly the weak spot, with Hit@5 at 0.64.
 - Only Markdown. BM25 goes over every passage in memory, which is fine for thousands of them, not for millions.
 
