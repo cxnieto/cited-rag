@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cited-rag</title>
+<style>
+  :root { --bg:#0a0f1e; --panel:#111930; --line:#24304f; --text:#e8ecf6; --muted:#8892b0; --mint:#64ffda; --warn:#ffc078 }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.6 system-ui,sans-serif }
+  main { max-width:820px; margin:0 auto; padding:48px 20px 80px }
+  h1 { font-size:22px; margin:0 } #count { color:var(--muted); margin:2px 0 28px; font-size:14px }
+  form { display:flex; gap:8px }
+  input { flex:1; min-width:0; background:var(--panel); border:1px solid var(--line); border-radius:8px; color:inherit; font:inherit; padding:12px 14px }
+  button { background:var(--mint); color:#06121a; border:0; border-radius:8px; font:600 15px system-ui; padding:0 20px; cursor:pointer }
+  button:disabled { opacity:.5 } :focus-visible { outline:2px solid var(--mint); outline-offset:2px }
+  #answer { font-size:19px; margin:32px 0 8px } .note { color:var(--muted); font-size:14px }
+  .cite { background:none; color:var(--mint); padding:0 3px; font-size:.8em; vertical-align:super }
+  .passage { border:1px solid var(--line); border-radius:8px; padding:14px 16px; margin-top:12px; background:var(--panel) }
+  .passage.on { border-color:var(--mint) }
+  .ref { font:13px ui-monospace,monospace; color:var(--mint) } .heading { color:var(--muted); font-size:14px }
+  pre { white-space:pre-wrap; overflow-wrap:anywhere; font:14px/1.55 system-ui; margin:8px 0 0; max-height:220px; overflow:auto }
+  .dropped { color:var(--warn); font-size:14px; margin:6px 0 } summary { cursor:pointer }
+</style>
+<main>
+  <h1>cited-rag</h1>
+  <p id="count"></p>
+  <form><input name="q" placeholder="Ask about the documents, in English or Spanish" aria-label="Question" maxlength="500" required autofocus><button>Ask</button></form>
+  <section id="out" aria-live="polite"></section>
+</main>
+<script>
+const $ = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || "", textContent: text ?? "" });
+const out = document.querySelector("#out"), form = document.querySelector("form"), button = form.querySelector("button");
+fetch("/api/status").then(r => r.json()).then(s => document.querySelector("#count").textContent = `${s.files} files, ${s.chunks} passages`);
+
+function focusPassage(n) {
+  out.querySelectorAll(".passage").forEach((p, i) => p.classList.toggle("on", i === n - 1));
+  out.querySelectorAll(".passage")[n - 1]?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function render(r) {
+  out.replaceChildren();
+  const answer = $("p"); answer.id = "answer";
+  if (r.status === "answered") {
+    for (const s of r.sentences) {
+      answer.append(s.text.replace(/\s*\[\d+\]/g, ""));
+      for (const n of s.citations) {
+        const cite = $("button", "cite", `[${n}]`); cite.type = "button"; cite.onclick = () => focusPassage(n); answer.append(cite);
+      }
+      answer.append(" ");
+    }
+  } else answer.textContent = { not_found: "That is not in the documents.", passages_only: r.dropped.length ? "I could not back up an answer. These are the closest passages." : "The model did not answer. These are the closest passages." }[r.status];
+  out.append(answer);
+  if (r.note) out.append($("p", "note", r.note));
+  if (r.dropped.length) {
+    const box = $("details");
+    box.append($("summary", "dropped", r.dropped.length === 1 ? "1 sentence removed" : `${r.dropped.length} sentences removed`));
+    for (const s of r.dropped) box.append($("p", "dropped", `“${s.text}” (${s.problem})`));
+    out.append(box);
+  }
+  r.passages.forEach((p, i) => {
+    const box = $("div", "passage");
+    box.append($("div", "ref", `[${i + 1}] ${p.ref}`), $("div", "heading", p.heading), $("pre", "", p.text));
+    out.append(box);
+  });
+}
+
+form.onsubmit = async event => {
+  event.preventDefault();
+  button.disabled = true;
+  try {
+    const response = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question: form.q.value }) });
+    if (!response.ok) throw new Error(`Server error ${response.status}`);
+    render(await response.json());
+  } catch (error) { out.replaceChildren($("p", "dropped", error.message)); }
+  button.disabled = false;
+};
+</script>
+</html>
