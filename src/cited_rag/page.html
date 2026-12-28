@@ -4,74 +4,88 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>cited-rag</title>
 <style>
-  :root { --bg:#0a0f1e; --panel:#111930; --line:#24304f; --text:#e8ecf6; --muted:#8892b0; --mint:#64ffda; --warn:#ffc078 }
+  :root { --ink:#23201c; --dim:#635d55; --line:#d9d6cf; --mark:#ffe45c; --paper:#fff; --desk:#e9ebe6; --green:#1d5b46; --warn:#8f3a12 }
   * { box-sizing:border-box }
-  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.6 system-ui,sans-serif }
-  main { max-width:820px; margin:0 auto; padding:48px 20px 80px }
-  h1 { font-size:22px; margin:0 } #count { color:var(--muted); margin:2px 0 28px; font-size:14px }
-  form { display:flex; gap:8px }
-  input { flex:1; min-width:0; background:var(--panel); border:1px solid var(--line); border-radius:8px; color:inherit; font:inherit; padding:12px 14px }
-  button { background:var(--mint); color:#06121a; border:0; border-radius:8px; font:600 15px system-ui; padding:0 20px; cursor:pointer }
-  button:disabled { opacity:.5 } :focus-visible { outline:2px solid var(--mint); outline-offset:2px }
-  #answer { font-size:19px; margin:32px 0 8px } .note { color:var(--muted); font-size:14px }
-  .cite { background:none; color:var(--mint); padding:0 3px; font-size:.8em; vertical-align:super }
-  .passage { border:1px solid var(--line); border-radius:8px; padding:14px 16px; margin-top:12px; background:var(--panel) }
-  .passage.on { border-color:var(--mint) }
-  .ref { font:13px ui-monospace,monospace; color:var(--mint) } .heading { color:var(--muted); font-size:14px }
-  pre { white-space:pre-wrap; overflow-wrap:anywhere; font:14px/1.55 system-ui; margin:8px 0 0; max-height:220px; overflow:auto }
-  .dropped { color:var(--warn); font-size:14px; margin:6px 0 } summary { cursor:pointer }
+  body { margin:0; background:var(--desk); color:var(--ink); font:17px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif }
+  main { max-width:1120px; margin:0 auto; padding:44px 20px 80px }
+  h1 { font-size:clamp(28px,5vw,42px); line-height:1.12; letter-spacing:-.022em; margin:0 0 6px; text-wrap:balance } .dim { color:var(--dim); margin:0 }
+  form { display:flex; gap:10px; margin:24px 0 0 }
+  input { flex:1; min-width:0; background:var(--paper); border:2px solid var(--green); border-radius:10px; color:inherit; font:inherit; font-size:19px; padding:14px 17px }
+  form button { background:var(--green); color:#fff; border:0; border-radius:10px; font:700 17px system-ui,sans-serif; padding:0 26px; cursor:pointer }
+  button:disabled { opacity:.55 } :focus-visible { outline:3px solid #2f7de1; outline-offset:2px }
+  #out { margin-top:34px } .open { display:grid; grid-template-columns:minmax(0,6fr) minmax(0,5fr); gap:40px; align-items:start }
+  #answer { font:clamp(22px,2.5vw,29px)/1.45 Georgia,"Times New Roman",serif; margin:0 }
+  .cite { font:700 15px system-ui,sans-serif; vertical-align:super; line-height:1; background:var(--mark); color:var(--ink); border:0; border-radius:4px; padding:3px 6px; margin:0 2px; cursor:pointer }
+  h2 { font-size:18px; margin:0 0 12px } .also { margin-top:28px }
+  .passage { background:var(--paper); padding:16px 18px; border-radius:4px; border-left:6px solid var(--line); scroll-margin:20px } .passage+.passage { margin-top:12px }
+  .passage.used { border-color:var(--mark) } .passage.on { box-shadow:0 0 0 3px var(--mark) }
+  .passage b { display:block } .ref { color:var(--dim); font-size:15px; overflow-wrap:anywhere }
+  .text { margin-top:10px; max-height:300px; overflow:auto } .text p { margin:0 0 8px; overflow-wrap:anywhere } .text ul { margin:0 0 8px; padding-left:20px }
+  pre { font:15px/1.5 ui-monospace,Consolas,monospace; background:#eef0eb; border-radius:4px; padding:10px 12px; margin:0 0 8px; white-space:pre-wrap; overflow-wrap:anywhere }
+  code { font:.92em ui-monospace,Consolas,monospace; background:#eef0eb; border-radius:4px; padding:1px 4px }
+  details { margin-top:26px } summary { cursor:pointer; font-weight:650; color:var(--warn) } details p { margin:12px 0 0 } details small { display:block; color:var(--dim); font-size:15px }
+  @media (max-width:800px) { .open { grid-template-columns:1fr; gap:30px } }
 </style>
 <main>
-  <h1>cited-rag</h1>
-  <p id="count"></p>
-  <form><input name="q" placeholder="Ask about the documents, in English or Spanish" aria-label="Question" maxlength="500" required autofocus><button>Ask</button></form>
-  <section id="out" aria-live="polite"></section>
+  <h1>Ask your notes</h1>
+  <p class="dim" id="count"></p>
+  <form><input name="q" placeholder="In English or Spanish" aria-label="Question" maxlength="500" required autofocus><button>Ask</button></form>
+  <section id="out" aria-live="polite"><p class="dim">Each sentence of the answer comes with the lines it was taken from. What cannot be backed up is left out.</p></section>
 </main>
 <script>
-const $ = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || "", textContent: text ?? "" });
+const $ = (tag, cls, ...kids) => { const e = Object.assign(document.createElement(tag), { className: cls || "" }); e.append(...kids.filter(k => k != null)); return e; };
 const out = document.querySelector("#out"), form = document.querySelector("form"), button = form.querySelector("button");
-fetch("/api/status").then(r => r.json()).then(s => document.querySelector("#count").textContent = `${s.files} files, ${s.chunks} passages`);
+fetch("/api/status").then(r => r.json()).then(s => document.querySelector("#count").textContent = `${s.files} ${s.files === 1 ? "document" : "documents"} ready`);
 
-function focusPassage(n) {
-  out.querySelectorAll(".passage").forEach((p, i) => p.classList.toggle("on", i === n - 1));
-  out.querySelectorAll(".passage")[n - 1]?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+/** The marks of Markdown that make a passage hard to read: lists, bold and code. The text is never read as HTML. */
+function inline(text) {
+  return text.split(/(\*\*[^*]+\*\*|`[^`]+`)/).map(p => p.startsWith("**") ? $("strong", "", p.slice(2, -2)) : p.startsWith("`") && p.length > 1 ? $("code", "", p.slice(1, -1)) : p.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1"));
 }
+function readable(text) {
+  const box = $("div", "text"); let list = null;
+  let code = null;
+  for (const line of text.split("\n")) {
+    if (/^\s*```/.test(line)) { if (code) code = null; else box.append(code = $("pre")); list = null; continue; }
+    if (code) { code.append(line + "\n"); continue; }
+    const item = /^\s*(?:[-*]|\d+\.)\s+(.*)/.exec(line);
+    if (item) { if (!list) box.append(list = $("ul")); list.append($("li", "", ...inline(item[1]))); }
+    else { list = null; if (line.trim()) box.append($("p", "", ...inline(line.replace(/^#+ /, "")))); }
+  }
+  return box;
+}
+function go(n) {
+  out.querySelectorAll(".passage").forEach(p => p.classList.toggle("on", p.dataset.n === String(n)));
+  out.querySelector(`[data-n="${n}"]`)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+const WHY = { "no citation": "It did not say where it came from.", "cites a passage that does not exist": "It pointed at a passage that does not exist." };
+const why = p => WHY[p] ?? (p.startsWith("weak support") ? "The passage does not say that." : `The passage does not mention ${p.replace(/^not in the cited passage: /, "")}.`);
 
 function render(r) {
-  out.replaceChildren();
-  const answer = $("p"); answer.id = "answer";
-  if (r.status === "answered") {
-    for (const s of r.sentences) {
-      answer.append(s.text.replace(/\s*\[\d+\]/g, ""));
-      for (const n of s.citations) {
-        const cite = $("button", "cite", `[${n}]`); cite.type = "button"; cite.onclick = () => focusPassage(n); answer.append(cite);
-      }
-      answer.append(" ");
-    }
-  } else answer.textContent = { not_found: "That is not in the documents.", passages_only: r.dropped.length ? "I could not back up an answer. These are the closest passages." : "The model did not answer. These are the closest passages." }[r.status];
-  out.append(answer);
-  if (r.note) out.append($("p", "note", r.note));
-  if (r.dropped.length) {
-    const box = $("details");
-    box.append($("summary", "dropped", r.dropped.length === 1 ? "1 sentence removed" : `${r.dropped.length} sentences removed`));
-    for (const s of r.dropped) box.append($("p", "dropped", `“${s.text}” (${s.problem})`));
-    out.append(box);
-  }
-  r.passages.forEach((p, i) => {
-    const box = $("div", "passage");
-    box.append($("div", "ref", `[${i + 1}] ${p.ref}`), $("div", "heading", p.heading), $("pre", "", p.text));
-    out.append(box);
-  });
+  const answer = $("p"), used = new Set(r.sentences.flatMap(s => s.citations)); order = [...used]; answer.id = "answer";
+  if (r.status === "answered") for (const s of r.sentences) {
+    answer.append(...inline(s.text.replace(/\s*\[\d+\]/g, "")));
+    for (const n of s.citations) { const c = $("button", "cite", String(order.indexOf(n) + 1)); c.type = "button"; c.title = "See where it says so"; c.onclick = () => go(n); answer.append(c); }
+    answer.append(" ");
+  } else answer.append({ not_found: "That is not in your documents.", passages_only: r.dropped.length ? "I could not back up an answer, so here are the closest passages." : "There is no model to write an answer, so here are the closest passages." }[r.status]);
+  const left = $("div", "", answer);
+  if (r.dropped.length) left.append($("details", "", $("summary", "", r.dropped.length === 1 ? "1 sentence was left out" : `${r.dropped.length} sentences were left out`), ...r.dropped.map(s => $("p", "", s.text.replace(/\s*\[\d+\]/g, ""), $("small", "", why(s.problem))))));
+  const card = i => { const p = r.passages[i], box = $("div", used.has(i + 1) ? "passage used" : "passage", $("b", "", used.has(i + 1) ? `${order.indexOf(i + 1) + 1}. ${p.heading}` : p.heading), $("span", "ref", p.ref.replace(/:(\d+)-(\d+)$/, ", lines $1 to $2")), readable(p.text)); box.dataset.n = i + 1; return box; };
+  const all = r.passages.map((_, i) => i), yes = order.map(n => n - 1), no = all.filter(i => !used.has(i + 1)), right = $("div");
+  if (yes.length) right.append($("h2", "", "Where it says so"), ...yes.map(card));
+  if (no.length) right.append($("h2", yes.length ? "also" : "", yes.length ? "Also close to your question" : "Closest passages"), ...no.map(card));
+  out.className = all.length ? "open" : "";
+  out.replaceChildren(left, ...(all.length ? [right] : []));
 }
 
 form.onsubmit = async event => {
   event.preventDefault();
-  button.disabled = true;
+  button.disabled = true; out.className = "";
+  out.replaceChildren($("p", "dim", "Reading your documents…"));
   try {
     const response = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question: form.q.value }) });
-    if (!response.ok) throw new Error(`Server error ${response.status}`);
+    if (!response.ok) throw new Error(`The program answered with an error (${response.status}). Look at its window.`);
     render(await response.json());
-  } catch (error) { out.replaceChildren($("p", "dropped", error.message)); }
+  } catch (error) { out.replaceChildren($("p", "", error instanceof TypeError ? "The program is not running any more. Start it again and reload this page." : error.message)); }
   button.disabled = false;
 };
 </script>

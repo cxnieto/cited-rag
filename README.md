@@ -2,9 +2,9 @@
 
 Ask a folder of Markdown a question, in English or Spanish. It answers with the lines it used, removes the sentences it can't back up, and says so when the answer isn't there. Everything runs on your PC.
 
-![Web page](docs/page.png)
+![An answer with its two sentences, the lines each one came from, and one sentence that was left out](docs/page.png)
 
-*Here with a deliberately weak model: the 17 sentences it wrote were removed, and only the passages are left.*
+*An example to show the page: I wrote the three sentences by hand. The third one says something that the document does not, so it was left out.*
 
 ## How it works
 
