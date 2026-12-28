@@ -86,24 +86,45 @@ class Index:
                 stats["unchanged"] += 1
                 continue
             stats["changed" if path in known else "added"] += 1
-            chunks = split(path, source)
-            vectors = self.embedder.passages([c.indexed for c in chunks]) if chunks else []
-            with self.db:
-                self.db.execute("DELETE FROM files WHERE path = ?", (path,))
-                self.db.execute("INSERT INTO files VALUES (?, ?)", (path, sha))
-                self.db.executemany(
-                    "INSERT INTO chunks VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    [
-                        (c.path, c.heading, c.start, c.end, c.text, c.about, v.tobytes())
-                        for c, v in zip(chunks, vectors, strict=True)
-                    ],
-                )
+            self._store(path, sha, split(path, source))
         gone = set(known) - seen
         with self.db:
             self.db.executemany("DELETE FROM files WHERE path = ?", [(p,) for p in gone])
         stats["removed"] = len(gone)
         self._load()
         return stats
+
+    def put(self, path: str, sha: str, chunks: list[Chunk]) -> bool:
+        """Add a document that was split somewhere else, like the pages of a PDF. False if it was already there.
+        `update` removes what is not in its folder, so do not mix both in one index."""
+        if self.db.execute("SELECT 1 FROM files WHERE path = ? AND sha = ?", (path, sha)).fetchone():
+            return False
+        self._store(path, sha, chunks)
+        self.reload()
+        return True
+
+    def remove(self, path: str) -> bool:
+        with self.db:
+            gone = self.db.execute("DELETE FROM files WHERE path = ?", (path,)).rowcount > 0
+        self.reload()
+        return gone
+
+    def reload(self) -> None:
+        """See what another process has written since this one opened the index."""
+        self._load()
+
+    def _store(self, path: str, sha: str, chunks: list[Chunk]) -> None:
+        vectors = self.embedder.passages([c.indexed for c in chunks]) if chunks else []
+        with self.db:
+            self.db.execute("DELETE FROM files WHERE path = ?", (path,))
+            self.db.execute("INSERT INTO files VALUES (?, ?)", (path, sha))
+            self.db.executemany(
+                "INSERT INTO chunks VALUES (?, ?, ?, ?, ?, ?, ?)",
+                [
+                    (c.path, c.heading, c.start, c.end, c.text, c.about, v.tobytes())
+                    for c, v in zip(chunks, vectors, strict=True)
+                ],
+            )
 
     def _load(self) -> None:
         rows = self.db.execute("SELECT path, heading, start, end, text, about, vector FROM chunks ORDER BY path, start")

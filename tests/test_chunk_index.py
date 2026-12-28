@@ -1,7 +1,9 @@
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
-from cited_rag.chunk import split
+from cited_rag.chunk import Chunk, split
 from cited_rag.index import Index
 
 
@@ -63,3 +65,21 @@ def test_search_edge_cases(index, embedder):
     assert not np.any(index.bm25("zzz"))
     with pytest.raises(ValueError):
         index.search("x", mode="magic")
+
+
+def test_put_adds_a_document_split_somewhere_else(index, embedder, tmp_path):
+    page = Chunk("notes.pdf", "Joins", 7, 7, "An outer join keeps the rows without a match.")
+    assert index.put("notes.pdf", "v1", [page])
+    assert not index.put("notes.pdf", "v1", [page])
+    assert index.search("outer join rows")[0].chunk == page
+    assert index.put("notes.pdf", "v2", [replace(page, start=8, end=8)])
+    assert [c.start for c in index.chunks if c.path == "notes.pdf"] == [8]
+    assert index.remove("notes.pdf") and not index.remove("notes.pdf")
+
+
+def test_reload_sees_what_another_process_wrote(embedder, tmp_path):
+    reader, writer = (Index(tmp_path / "i.db", embedder) for _ in range(2))
+    writer.put("a.pdf", "v1", [Chunk("a.pdf", "", 1, 1, "Rivers of Panama.")])
+    assert reader.search("rivers") == []
+    reader.reload()
+    assert reader.search("rivers")[0].chunk.path == "a.pdf"
