@@ -95,7 +95,24 @@ A threshold only catches questions about something else. When the topic is right
 
 The support threshold was set on these same sentences, so treat it as a best case. Comparing against single sentences instead of whole passages is what made true and false separate.
 
-As a stress test I used a very weak model (SmolLM2, 135M parameters) that gets almost everything wrong. Of its 66 wrong replies the checks let 4 through, but they also removed its 8 right ones, because it doesn't cite. **That says something about the checks, not about answer quality with a normal model, which I haven't measured yet:** `python evals/run_evals.py --llm` does it with whatever `CITED_RAG_LLM` points to.
+### Answers with a real model
+
+The same 74 questions, answered by Qwen2.5 7B (Q4_K_M, temperature 0) on llama.cpp. An answer is right when it contains the expected fact.
+
+| 54 questions with an answer | Right | Wrong | No answer |
+|---|---|---|---|
+| Model alone | 42 | 0 | 12 |
+| After the checks | 27 | 0 | 27 |
+
+It also said that the answer wasn't there in all 20 questions without one, including the 14 near-misses that the threshold can't catch.
+
+- **With this model the checks cost more than they save.** They had no wrong answer to stop, and they removed 15 right ones: 7 cite the wrong passage, 6 fall just under the support threshold, 1 has no citation and 1 is refused by the relevance threshold.
+- **Search is the limit in Spanish.** In 8 of the 12 questions with no answer, all of them in Spanish, the right passage was not among the five that the model reads.
+- Measuring this uncovered a bug: `UL002` was read as `002`, and `2500` didn't match `2,500`. Fixing it took the result from 26 to 27.
+
+The checks matter when the model is weak. With SmolLM2 (135M parameters), which gets almost everything wrong, they let through 4 of its 66 wrong replies, but also removed its 8 right ones, because it doesn't cite. That run is from before the fix above.
+
+`python evals/run_evals.py --llm` repeats this with whatever `CITED_RAG_LLM` points to. On 4 CPU cores without a GPU it takes about 40 minutes, and a reply that takes over 120 seconds stops it.
 
 Full tables: [`evals/results.md`](evals/results.md).
 

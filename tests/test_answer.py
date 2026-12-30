@@ -1,7 +1,10 @@
+from dataclasses import replace
+
 import pytest
 from fastapi.testclient import TestClient
 
 from cited_rag.answer import Sentence, answer, check, parse
+from cited_rag.chunk import Chunk
 from cited_rag.cli import main
 from cited_rag.llm import LLM, LLMError
 from cited_rag.web import create_app
@@ -44,6 +47,23 @@ def test_unsupported_sentences_are_dropped(index, reply, problem):
     result = ask(index, reply)
     assert result.status == "passages_only"
     assert problem in result.dropped[0].problem
+
+
+@pytest.mark.parametrize(
+    ("claim", "passage", "ok"),
+    [
+        ("UL002 is the rule.", "| UL002 | Looks up a component every frame |", True),
+        ("UL003 is the rule.", "| UL002 | Looks up a component every frame |", False),
+        ("The seed makes 2500 accounts.", "The seed makes 2,500 accounts.", True),
+        ("El seed crea 2.500 cuentas.", "The seed makes 2,500 accounts.", True),
+        ("The seed makes 500 accounts.", "The seed makes 2,500 accounts.", False),
+        ("The accuracy was 1.5.", "The accuracy was 1.6.", False),
+    ],
+)
+def test_codes_and_thousands_are_compared_whole(index, claim, passage, ok):
+    hit = replace(index.search("battery", 1)[0], chunk=Chunk("a.md", "", 1, 1, passage, ""))
+    problem = check(Sentence(f"{claim} [1]", (1,)), [hit], index, min_support=-1)
+    assert (problem is None) == ok
 
 
 def test_good_sentence_survives_a_bad_neighbour(index):
