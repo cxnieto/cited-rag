@@ -28,3 +28,10 @@
 | number | 1 | 8 |
 | opposite | 3 | 1 |
 | entity | 0 | 5 |
+
+## Answers
+
+| qwen2.5, 74 questions | Answers with the expected fact | Answers without it |
+|---|---|---|
+| No checks | 42 | 0 |
+| With checks | 27 | 0 |

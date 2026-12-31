@@ -22,7 +22,8 @@ SYSTEM = (
 )
 _PIECES = re.compile(r"(?<=[.!?:])\s+|\n")
 _CITATION = re.compile(r"\[(\d+)\]")
-_FACT = re.compile(r"\d+(?:[.,:]\d+)*|\b[A-Z]{2,}\b|`[^`]+`|\b\w+[_/.]\w[\w/.]*|(?<=[\w,] )[A-Z]\w+")
+_THOUSANDS = re.compile(r"(?<=\d)[.,](?=\d{3}(?!\d))")
+_FACT = re.compile(r"\b[A-Za-z]+\d\w*|\d+(?:[.,:]\d+)*|\b[A-Z]{2,}\b|`[^`]+`|\b\w+[_/.]\w[\w/.]*|(?<=[\w,] )[A-Z]\w+")
 
 
 @dataclass(frozen=True)
@@ -70,8 +71,8 @@ def check(sentence: Sentence, hits: list[Hit], index: Index, min_support: float 
         return "cites a passage that does not exist"
     cited = [hits[n - 1].chunk for n in sentence.citations]
     claim = _CITATION.sub("", sentence.text).strip()
-    words = set(tokens(" ".join(c.indexed for c in cited)))
-    missing = [f for f in _FACT.findall(claim) if not set(tokens(f)) <= words]
+    words = set(tokens(_THOUSANDS.sub("", " ".join(c.indexed for c in cited))))
+    missing = [f for f in _FACT.findall(_THOUSANDS.sub("", claim)) if not set(tokens(f)) <= words]
     if missing:
         return f"not in the cited passage: {', '.join(missing)}"
     pieces = [p for c in cited for p in _PIECES.split(c.text) if re.search(r"\w", p)]
