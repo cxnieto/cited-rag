@@ -23,15 +23,15 @@ def model_dir() -> Path:
     return Path(os.environ.get("CITED_RAG_MODEL", Path.home() / ".cache" / "cited-rag" / "multilingual-e5-small"))
 
 
-def download(target: Path | None = None) -> Path:
+def download(target: Path | None = None, repo: str = REPO, files: dict[str, tuple[str, str]] = FILES) -> Path:
     target = target or model_dir()
     target.mkdir(parents=True, exist_ok=True)
-    for name, (remote, sha) in FILES.items():
+    for name, (remote, sha) in files.items():
         path = target / name
         if path.exists():
             continue
         part = path.with_suffix(".part")
-        urllib.request.urlretrieve(f"{REPO}/{remote}", part)
+        urllib.request.urlretrieve(f"{repo}/{remote}", part)
         found = hashlib.sha256(part.read_bytes()).hexdigest()
         if found != sha:
             part.unlink()

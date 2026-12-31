@@ -20,4 +20,9 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
       - run: pytest -q
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/cited-rag
+          key: models-${{ hashFiles('src/cited_rag/embed.py', 'src/cited_rag/judge.py') }}
+          enableCrossOsArchive: true
       - run: python evals/run_evals.py

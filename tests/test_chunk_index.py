@@ -63,3 +63,18 @@ def test_search_edge_cases(index, embedder):
     assert not np.any(index.bm25("zzz"))
     with pytest.raises(ValueError):
         index.search("x", mode="magic")
+
+
+def test_the_reranker_has_the_last_word(index):
+    assert index.search("battery hours", 1)[0].chunk.path == "robot.md"
+    with pytest.raises(ValueError, match="unknown mode"):
+        index.search("battery", mode="rerank")
+    index.reranker = lambda question, passages: np.array([float("Candle" in p) for p in passages])
+    question = "battery hours minutes dawn"
+    assert index.search(question, 1)[0].chunk.path == "sub/candle.md"
+    assert index.search(question, 1, "hybrid")[0].chunk.path == "robot.md"
+
+
+def test_closest(index):
+    assert index.closest("Keep the candle lit until dawn") > 0.5 > index.closest("quantum physics")
+    assert index.closest("  ") == 0

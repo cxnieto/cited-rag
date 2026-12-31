@@ -8,6 +8,7 @@ import re
 import sqlite3
 import unicodedata
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -18,6 +19,7 @@ from .chunk import Chunk, split
 
 RRF_K = 60
 BM25_WEIGHT = 0.5
+RERANKED = 20
 STOPWORDS = frozenset(
     "a an and are at be by can do does for from has have how i in is it its of on or that the this to was what when "
     "where which who why will with you your al cada como con cual cuales cuando cuanta cuantas cuanto cuantos de del "
@@ -55,8 +57,13 @@ def tokens(text: str) -> list[str]:
 
 
 class Index:
-    def __init__(self, db: str | Path, embedder: Embedder):
-        self.embedder = embedder
+    def __init__(
+        self,
+        db: str | Path,
+        embedder: Embedder,
+        reranker: Callable[[str, list[str]], np.ndarray] | None = None,
+    ):
+        self.embedder, self.reranker = embedder, reranker
         self.db = sqlite3.connect(db, check_same_thread=False)
         self.db.execute("PRAGMA foreign_keys = ON")
         self.db.executescript(SCHEMA)
@@ -125,8 +132,14 @@ class Index:
                     scores[i] += idf * tf * (k1 + 1) / (tf + k1 * (1 - b + b * self._lengths[i] / average))
         return scores
 
-    def search(self, query: str, k: int = 5, mode: str = "hybrid") -> list[Hit]:
-        if mode not in ("hybrid", "bm25", "dense"):
+    def closest(self, query: str) -> float:
+        """How near the query is to anything in the documents. Low means they are about something else."""
+        return float(np.max(self._vectors @ self.embedder.query(query))) if self.chunks and query.strip() else 0.0
+
+    def search(self, query: str, k: int = 5, mode: str | None = None) -> list[Hit]:
+        """'rerank' reads the question next to the 20 best passages of 'hybrid'. It is the default with a reranker."""
+        mode = mode or ("rerank" if self.reranker else "hybrid")
+        if mode not in ("rerank", "hybrid", "bm25", "dense") or (mode == "rerank" and not self.reranker):
             raise ValueError(f"unknown mode: {mode}")
         if not self.chunks or not query.strip():
             return []
@@ -137,6 +150,13 @@ class Index:
             scores = self.bm25(query)
         else:
             scores = BM25_WEIGHT * _rrf(self.bm25(query)) + _rrf(similarity)
+        if mode == "rerank":
+            best = [i for i in np.argsort(-scores, kind="stable")[: max(k, RERANKED)] if scores[i] > 0]
+            if not best:
+                return []
+            read = self.reranker(query, [self.chunks[i].indexed for i in best])
+            order = np.argsort(-read, kind="stable")[:k]
+            return [Hit(self.chunks[best[j]], float(read[j]), float(similarity[best[j]])) for j in order]
         order = np.argsort(-scores, kind="stable")[:k]
         return [Hit(self.chunks[i], float(scores[i]), float(similarity[i])) for i in order if scores[i] > 0]
 

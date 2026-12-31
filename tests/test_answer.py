@@ -1,9 +1,10 @@
 from dataclasses import replace
 
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from cited_rag.answer import Sentence, answer, check, parse
+from cited_rag.answer import Sentence, answer, check, parse, verify
 from cited_rag.chunk import Chunk
 from cited_rag.cli import main
 from cited_rag.llm import LLM, LLMError
@@ -112,3 +113,41 @@ def test_cli(docs, embedder, tmp_path, capsys):
     assert "sub/candle.md:3-3" in capsys.readouterr().out
     assert main([*db, "index", "missing"], embedder) == 2
     assert "not a folder" in capsys.readouterr().err
+
+
+def judge(proves=(), denies=()):
+    """Says a passage proves or denies any claim when it contains one of these words."""
+
+    def entails(passages, claim):
+        return tuple(np.array([float(any(w in p for w in words)) for p in passages]) for words in (proves, denies))
+
+    return entails
+
+
+def test_wrong_number_is_moved_to_the_passage_that_says_it(index):
+    hits = index.search("battery robot parcels candle", 3)
+    right = next(i for i, h in enumerate(hits, 1) if "8 hours" in h.chunk.text)
+    wrong = next(i for i in range(1, 4) if i != right)
+    fixed = verify(Sentence(f"It lasts 8 hours [{wrong}].", (wrong,)), hits, index, judge(["8 hours"]))
+    assert fixed == Sentence(f"It lasts 8 hours [{right}].", (right,), moved=True)
+    uncited = verify(Sentence("It lasts 8 hours.", ()), hits, index, judge(["8 hours"]))
+    assert uncited.citations == (right,)
+
+
+def test_the_opposite_is_dropped_even_with_the_same_words(index):
+    text = "The battery lasts 8 hours and charges in 45 minutes [1]."
+    hits = index.search(QUESTION, 1)
+    assert verify(Sentence(text, (1,)), hits, index, judge()).problem is None
+    denied = verify(Sentence(text, (1,)), hits, index, judge(denies=["battery"]))
+    assert denied.problem == "the cited passage says something else"
+
+
+def test_a_number_the_passage_lacks_is_never_proven(index):
+    hits = index.search(QUESTION, 1)
+    sentence = verify(Sentence("The battery lasts 12 hours [1].", (1,)), hits, index, judge(["battery"]))
+    assert "12" in sentence.problem
+
+
+def test_thinking_is_not_part_of_the_answer(index):
+    good = "The battery lasts 8 hours and charges in 45 minutes [1]."
+    assert ask(index, f"<think>Maybe NOT_FOUND. It costs 99 dollars.</think>{good}").text == good

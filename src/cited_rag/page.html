@@ -57,14 +57,14 @@ function go(n) {
   out.querySelectorAll(".passage").forEach(p => p.classList.toggle("on", p.dataset.n === String(n)));
   out.querySelector(`[data-n="${n}"]`)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
-const WHY = { "no citation": "It did not say where it came from.", "cites a passage that does not exist": "It pointed at a passage that does not exist." };
+const WHY = { "no citation": "It did not say where it came from.", "cites a passage that does not exist": "It pointed at a passage that does not exist.", "the cited passage says something else": "The passage says something else." };
 const why = p => WHY[p] ?? (p.startsWith("weak support") ? "The passage does not say that." : `The passage does not mention ${p.replace(/^not in the cited passage: /, "")}.`);
 
 function render(r) {
   const answer = $("p"), used = new Set(r.sentences.flatMap(s => s.citations)); order = [...used]; answer.id = "answer";
   if (r.status === "answered") for (const s of r.sentences) {
     answer.append(...inline(s.text.replace(/\s*\[\d+\]/g, "")));
-    for (const n of s.citations) { const c = $("button", "cite", String(order.indexOf(n) + 1)); c.type = "button"; c.title = "See where it says so"; c.onclick = () => go(n); answer.append(c); }
+    for (const n of s.citations) { const c = $("button", "cite", String(order.indexOf(n) + 1)); c.type = "button"; c.title = s.moved ? "See where it says so. The model had pointed at another passage" : "See where it says so"; c.onclick = () => go(n); answer.append(c); }
     answer.append(" ");
   } else answer.append({ not_found: "That is not in your documents.", passages_only: r.dropped.length ? "I could not back up an answer, so here are the closest passages." : "There is no model to write an answer, so here are the closest passages." }[r.status]);
   const left = $("div", "", answer);

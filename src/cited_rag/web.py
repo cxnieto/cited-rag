@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
-from .answer import answer
+from .answer import Entails, answer
 from .index import Index
 
 
@@ -16,7 +16,7 @@ class Question(BaseModel):
     question: str = Field(min_length=1, max_length=500)
 
 
-def create_app(index: Index, llm: Callable[[list[dict]], str] | None = None) -> FastAPI:
+def create_app(index: Index, llm: Callable[[list[dict]], str] | None = None, entails: Entails | None = None) -> FastAPI:
     app = FastAPI(title="cited-rag")
     page = (Path(__file__).parent / "page.html").read_text("utf-8")
 
@@ -30,7 +30,7 @@ def create_app(index: Index, llm: Callable[[list[dict]], str] | None = None) -> 
 
     @app.post("/api/ask")
     def ask(body: Question) -> dict:
-        result = answer(body.question, index, llm)
+        result = answer(body.question, index, llm, entails=entails)
         return {
             "status": result.status,
             "note": result.note,
